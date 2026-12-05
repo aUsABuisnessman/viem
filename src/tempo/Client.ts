@@ -18,6 +18,7 @@ import {
 import type { Transport } from '../clients/transports/createTransport.js'
 import { http } from '../clients/transports/http.js'
 import type { ErrorType } from '../errors/utils.js'
+import { tokens as tokenSets } from '../tokens/sets.js'
 import type { Account } from '../types/account.js'
 import type { Chain } from '../types/chain.js'
 import type { RpcSchema } from '../types/eip1193.js'
@@ -88,8 +89,10 @@ export type Client<
     chain,
     account,
     rpcSchema,
-    PublicActions<transport, chain, account> &
-      WalletActions<chain, account> &
+    Omit<
+      PublicActions<transport, chain, account> & WalletActions<chain, account>,
+      'token'
+    > &
       Decorator<chain, account>
   >
 >
@@ -103,7 +106,9 @@ export type CreateClientErrorType = ErrorType
  * Defaults to the `tempo` mainnet chain and `http` transport, so a minimal
  * client can be created with `createClient()`. Pass `testnet` to use the
  * Tempo testnet, or `chain` to override the chain entirely. Pass `feeToken`
- * to set a default fee token for every transaction.
+ * to set a default fee token for every transaction. Use `withRelay` with a
+ * `Relay.accounts` plugin, or `http` to a relay that serves the `account_*`
+ * methods, to coordinate owner approvals.
  *
  * @example
  * ```ts
@@ -135,6 +140,18 @@ export type CreateClientErrorType = ErrorType
  * })
  * ```
  *
+ * @example
+ * ```ts
+ * import { createClient, http, Relay, Store, withRelay } from 'viem/tempo'
+ *
+ * // Account coordination with a client-local in-memory store.
+ * const client = createClient({
+ *   transport: withRelay(http(), {
+ *     plugins: [Relay.accounts({ store: Store.memory() })],
+ *   }),
+ * })
+ * ```
+ *
  * @param parameters - Parameters.
  * @returns The Tempo Client.
  */
@@ -153,7 +170,7 @@ export function createClient<
     : accountOrAddress,
   rpcSchema
 > {
-  const { chain, feeToken, testnet, transport, ...rest } = parameters
+  const { chain, feeToken, testnet, tokens, transport, ...rest } = parameters
   const baseChain = chain ?? (testnet ? tempoTestnet : tempo)
   const resolvedChain =
     feeToken && typeof (baseChain as { extend?: unknown }).extend === 'function'
@@ -164,6 +181,7 @@ export function createClient<
   return createClient_({
     ...rest,
     chain: resolvedChain,
+    tokens: tokens ?? tokenSets.tempo,
     transport: transport ?? http(),
   } as ClientConfig_)
     .extend(publicActions)
